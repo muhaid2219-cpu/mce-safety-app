@@ -1,6 +1,6 @@
 /**
  * js/app.js
- * منطق واجهة المهندسين: المكتب، الدائرة/القسم، PWA الذكي (تحديث نظيف)، والأوفلاين
+ * منطق واجهة المهندسين: المكتب، الدائرة/القسم، PWA مستقر بدون تعليق، والأوفلاين
  * شركة المحايد مهندسون استشاريون (MCE)
  */
 
@@ -10,8 +10,6 @@
   const SETTINGS_LS_FALLBACK_KEY = 'MCE_PUBLIC_SETTINGS_CACHE_V1';
 
   let swRegistration = null;
-  let pendingWaitingWorker = null;
-  let userTriggeredUpdate = false;
 
   window.APP_STATE = {
     settings: null,
@@ -37,43 +35,18 @@
     refreshQueueUI();
   }
 
-  /* ==================== إدارة PWA الذكية (تثبيت + فحص + تحديث نظيف) ==================== */
+  /* ==================== إدارة PWA المستقرة (بدون تعليق) ==================== */
   function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
-
-    const hadController = Boolean(navigator.serviceWorker.controller);
 
     window.addEventListener('load', function () {
       navigator.serviceWorker.register('./sw.js', { scope: './' })
         .then(function (reg) {
           swRegistration = reg;
-
-          // إذا كانت هناك نسخة منتظرة بالفعل عند الفتح
-          if (reg.waiting && navigator.serviceWorker.controller) {
-            notifyUserOfNewVersion(reg.waiting);
-          }
-
-          reg.addEventListener('updatefound', function () {
-            const newWorker = reg.installing;
-            if (!newWorker) return;
-            newWorker.addEventListener('statechange', function () {
-              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                notifyUserOfNewVersion(newWorker);
-              }
-            });
-          });
         })
         .catch(function (err) {
           console.warn('SW registration note:', err);
         });
-
-      let refreshing = false;
-      navigator.serviceWorker.addEventListener('controllerchange', function () {
-        if (!refreshing && (hadController || userTriggeredUpdate)) {
-          refreshing = true;
-          window.location.reload();
-        }
-      });
     });
   }
 
@@ -89,31 +62,19 @@
     window.addEventListener('beforeinstallprompt', function (e) {
       e.preventDefault();
       window.APP_STATE.deferredInstallPrompt = e;
-      if (!isStandalone && !pendingWaitingWorker) {
+      if (!isStandalone) {
         pwaBtn.textContent = '📲 تثبيت التطبيق على الجهاز';
       }
     });
 
     window.addEventListener('appinstalled', function () {
       window.APP_STATE.deferredInstallPrompt = null;
-      if (!pendingWaitingWorker) {
-        pwaBtn.textContent = '🔄 فحص تحديثات التطبيق';
-      }
+      pwaBtn.textContent = '🔄 فحص تحديثات التطبيق';
       showGlobalAlert('success', 'تم تثبيت التطبيق بنجاح! يعمل الآن كتطبيق مستقل.');
     });
 
     pwaBtn.addEventListener('click', function () {
-      // 1. إذا كانت هناك نسخة جديدة جاهزة للتفعيل -> فعّلها فوراً وأعد التحميل مرة واحدة
-      if (pendingWaitingWorker) {
-        userTriggeredUpdate = true;
-        pwaBtn.disabled = true;
-        pwaBtn.textContent = 'جارٍ تثبيت التحديث...';
-        pendingWaitingWorker.postMessage({ action: 'skipWaiting' });
-        pendingWaitingWorker = null;
-        return;
-      }
-
-      // 2. إذا كان التثبيت متاحاً في المتصفح
+      // 1. إذا كان التثبيت متاحاً في المتصفح
       if (window.APP_STATE.deferredInstallPrompt) {
         const promptEvt = window.APP_STATE.deferredInstallPrompt;
         promptEvt.prompt();
@@ -125,57 +86,63 @@
         return;
       }
 
-      // 3. إرشادات التثبيت على iPhone Safari
+      // 2. إرشادات التثبيت على iPhone Safari
       const isIos = /iPhone|iPad|iPod/.test(navigator.userAgent) && !window.MSStream;
       if (isIos && !isStandalone) {
         showGlobalAlert('info', 'لتثبيت التطبيق على iPhone: اضغط على زر المشاركة (مربع بسهم لأعلى ⎋) في متصفح Safari ثم اختر "إضافة إلى الشاشة الرئيسية (Add to Home Screen)".');
         return;
       }
 
-      // 4. فحص التحديثات من الخادم
+      // 3. فحص التحديثات من الخادم
       if (!navigator.onLine) {
         showGlobalAlert('warning', 'أنت غير متصل بالإنترنت حالياً؛ التطبيق يعمل بنسخته المخزنة أوفلاين.');
         return;
       }
 
       showGlobalAlert('info', 'جارٍ فحص التحديثات من الخادم...');
+      const originalText = pwaBtn.textContent;
       pwaBtn.disabled = true;
+      pwaBtn.textContent = 'جارٍ الفحص...';
 
       if (swRegistration) {
+        let updateDetected = false;
+        const onUpdateFound = function () {
+          updateDetected = true;
+        };
+        swRegistration.addEventListener('updatefound', onUpdateFound, { once: true });
+
         swRegistration.update()
           .then(function () {
             setTimeout(function () {
-              pwaBtn.disabled = false;
               if (swRegistration.waiting) {
-                notifyUserOfNewVersion(swRegistration.waiting);
-              } else if (!swRegistration.installing) {
+                swRegistration.waiting.postMessage({ action: 'skipWaiting' });
+                updateDetected = true;
+              }
+              if (updateDetected || swRegistration.installing) {
+                showGlobalAlert('success', 'تم العثور على تحديث جديد! جارٍ تنشيط النسخة الأحدث...');
+                setTimeout(function () {
+                  window.location.reload();
+                }, 900);
+              } else {
+                pwaBtn.disabled = false;
+                pwaBtn.textContent = originalText;
                 showGlobalAlert('success', 'تطبيقك محدّث ويعمل بأحدث إصدار رسمي. لا توجد تحديثات جديدة.');
               }
-            }, 900);
+            }, 1000);
           })
           .catch(function () {
             pwaBtn.disabled = false;
+            pwaBtn.textContent = originalText;
             showGlobalAlert('success', 'تطبيقك يعمل بأحدث إصدار رسمي.');
           });
       } else {
         setTimeout(function () {
           pwaBtn.disabled = false;
+          pwaBtn.textContent = originalText;
           showGlobalAlert('success', 'تطبيقك يعمل بأحدث إصدار رسمي.');
         }, 700);
       }
     });
-  }
-
-  function notifyUserOfNewVersion(worker) {
-    pendingWaitingWorker = worker;
-    const pwaBtn = document.getElementById('installPwaBtn');
-    if (pwaBtn) {
-      pwaBtn.disabled = false;
-      pwaBtn.textContent = '⚡ اضغط للتحديث الآن (نسخة جديدة)';
-      pwaBtn.style.background = '#10b981';
-      pwaBtn.style.borderColor = '#10b981';
-    }
-    showGlobalAlert('success', 'تتوفر نسخة جديدة ومحدثة من التطبيق! اضغط على زر "اضغط للتحديث الآن" بالأعلى لتنشيطها.');
   }
 
   /* ==================== مراقبة حالة الاتصال ==================== */
