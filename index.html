@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
   <link rel="apple-touch-icon" href="assets/icon.svg" />
-  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/style.css?v=11" />
 </head>
 <body>
 
@@ -23,7 +23,7 @@
     <div class="top-bar-actions">
       <button type="button" id="installPwaBtn" class="btn-install-pwa">
         📲 تثبيت / تحديث التطبيق
-      </button>  
+      </button>
       <button type="button" id="refreshSettingsBtn" class="btn-refresh-settings">
         تحديث الإعدادات من الخادم
       </button>
@@ -86,26 +86,26 @@
             </div>
 
             <div class="form-group">
-           <label class="form-label" for="district">
-             المكتب <span class="required-star">*</span>
-           </label>
-           <select id="district" name="district" class="form-control" required>
-             <option value="">-- جارٍ تحميل المكاتب... --</option>
-           </select>
-           <span class="field-error" id="err-district"></span>
-           </div>
+              <label class="form-label" for="district">
+                المكتب <span class="required-star">*</span>
+              </label>
+              <select id="district" name="district" class="form-control" required>
+                <option value="">-- جارٍ تحميل المكاتب... --</option>
+              </select>
+              <span class="field-error" id="err-district"></span>
+            </div>
 
-           <div class="form-group">
-           <label class="form-label" for="section">
-             الدائرة / القسم <span class="required-star">*</span>
-           </label>
-           <select id="section" name="section" class="form-control" required>
-             <option value="">-- اختر الدائرة / القسم --</option>
-             <option value="الإنشاءات">الإنشاءات</option>
-             <option value="العمليات والصيانة">العمليات والصيانة</option>
-           </select>
-           <span class="field-error" id="err-section"></span>
-         </div>
+            <div class="form-group">
+              <label class="form-label" for="section">
+                الدائرة / القسم <span class="required-star">*</span>
+              </label>
+              <select id="section" name="section" class="form-control" required>
+                <option value="">-- اختر الدائرة / القسم --</option>
+                <option value="الإنشاءات">الإنشاءات</option>
+                <option value="العمليات والصيانة">العمليات والصيانة</option>
+              </select>
+              <span class="field-error" id="err-section"></span>
+            </div>
 
             <div class="form-group">
               <label class="form-label" for="location">
@@ -175,43 +175,22 @@
           </div>
         </div>
 
-        <!-- القسم 3: معلومات المخالفة -->
+        <!-- القسم 3: تفاصيل المخالفات والتصريح (يدعم من 1 إلى 4 مخالفات) -->
         <div class="form-section-card">
           <div class="section-header">
             <span class="section-number">3</span>
-            <h2 class="section-title">تفاصيل المخالفة والتصريح</h2>
+            <div style="display:flex; align-items:center; justify-content:space-between; width:100%; flex-wrap:wrap; gap:8px;">
+              <h2 class="section-title" style="margin:0;">تفاصيل المخالفات والتصريح</h2>
+              <button type="button" id="btnAddViolationItem" class="btn-outline" style="padding:6px 14px; font-size:0.85rem;">
+                + إضافة وصف مخالفة أخرى (حتى 4)
+              </button>
+            </div>
           </div>
 
+          <!-- حاوية بنود المخالفات المتعددة -->
+          <div id="violationItemsContainer" style="display:flex; flex-direction:column; gap:12px; margin-bottom:14px;"></div>
+
           <div class="form-grid">
-            <div class="form-group full-width">
-              <label class="form-label" for="violationPickerTrigger">
-                وصف المخالفة <span class="required-star">*</span>
-              </label>
-              <input type="hidden" id="violationTypeId" name="violationTypeId" value="" />
-              <button type="button" id="violationPickerTrigger" class="picker-trigger-btn" aria-haspopup="dialog" aria-expanded="false">
-                <span id="violationPickerText" class="picker-trigger-text is-placeholder">-- اضغط هنا لاختيار وصف المخالفة أو البحث عنه --</span>
-                <span class="picker-trigger-chevron">اختيار / بحث</span>
-              </button>
-              <span class="field-error" id="err-violationTypeId"></span>
-            </div>
-
-            <div class="form-group">
-              <label class="form-label" for="violationNumber">
-                رقم المخالفة <span class="auto-tag">تلقائي</span>
-              </label>
-              <input type="text" id="violationNumber" name="violationNumber" class="form-control" placeholder="يُملأ تلقائياً" readonly disabled />
-            </div>
-
-            <div class="form-group">
-              <label class="form-label" for="violationClassification">
-                تصنيف المخالفة <span class="auto-tag">تلقائي</span>
-              </label>
-              <div class="classification-wrapper">
-                <input type="text" id="violationClassification" name="violationClassification" class="form-control" placeholder="يُملأ تلقائياً" readonly disabled />
-                <span id="classificationBadge" class="class-badge">-</span>
-              </div>
-            </div>
-
             <div class="form-group">
               <label class="form-label" for="injuryStatus">
                 هل يوجد إصابة؟ <span class="required-star">*</span>
@@ -468,10 +447,10 @@
     </div>
   </div>
 
- <script src="js/config.js?v=8"></script>
-<script src="js/db.js?v=8"></script>
-<script src="js/media.js?v=8"></script>
-<script src="js/sync.js?v=8"></script>
-<script src="js/app.js?v=8"></script>
+  <script src="js/config.js?v=11"></script>
+  <script src="js/db.js?v=11"></script>
+  <script src="js/media.js?v=11"></script>
+  <script src="js/sync.js?v=11"></script>
+  <script src="js/app.js?v=11"></script>
 </body>
 </html>
