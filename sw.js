@@ -4,7 +4,7 @@
  * شركة المحايد مهندسون استشاريون (MCE)
  */
 
-const CACHE_NAME = 'mce-safety-pwa-v10';
+const CACHE_NAME = 'mce-safety-pwa-v11';
 
 const APP_SHELL_ASSETS = [
   './',
