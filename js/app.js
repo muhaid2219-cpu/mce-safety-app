@@ -1,6 +1,6 @@
 /**
  * js/app.js
- * منطق واجهة المهندسين: المكتب، الدائرة/القسم، PWA مستقر بدون تعليق، والأوفلاين
+ * منطق واجهة المهندسين: دعم المخالفات المتعددة (من 1 إلى 4)، المكتب، الدائرة/القسم، PWA، والأوفلاين
  * شركة المحايد مهندسون استشاريون (MCE)
  */
 
@@ -10,11 +10,15 @@
   const SETTINGS_LS_FALLBACK_KEY = 'MCE_PUBLIC_SETTINGS_CACHE_V1';
 
   let swRegistration = null;
+  let activePickerItemIndex = 0;
 
   window.APP_STATE = {
     settings: null,
     isLoadingSettings: false,
-    deferredInstallPrompt: null
+    deferredInstallPrompt: null,
+    violationItems: [
+      { id: '', description: '', number: '', classification: '' }
+    ]
   };
 
   document.addEventListener('DOMContentLoaded', initApp);
@@ -26,12 +30,14 @@
     bindTabs();
     bindAutoExpandTextareas();
     bindDynamicFieldListeners();
+    bindViolationItemsManager();
     bindViolationPicker();
     bindFormActions();
     bindQueueActions();
     setDefaultDateTime();
 
     loadInitialSettings();
+    renderViolationItemsUI();
     refreshQueueUI();
   }
 
@@ -74,7 +80,6 @@
     });
 
     pwaBtn.addEventListener('click', function () {
-      // 1. إذا كان التثبيت متاحاً في المتصفح
       if (window.APP_STATE.deferredInstallPrompt) {
         const promptEvt = window.APP_STATE.deferredInstallPrompt;
         promptEvt.prompt();
@@ -86,14 +91,12 @@
         return;
       }
 
-      // 2. إرشادات التثبيت على iPhone Safari
       const isIos = /iPhone|iPad|iPod/.test(navigator.userAgent) && !window.MSStream;
       if (isIos && !isStandalone) {
         showGlobalAlert('info', 'لتثبيت التطبيق على iPhone: اضغط على زر المشاركة (مربع بسهم لأعلى ⎋) في متصفح Safari ثم اختر "إضافة إلى الشاشة الرئيسية (Add to Home Screen)".');
         return;
       }
 
-      // 3. فحص التحديثات من الخادم
       if (!navigator.onLine) {
         showGlobalAlert('warning', 'أنت غير متصل بالإنترنت حالياً؛ التطبيق يعمل بنسخته المخزنة أوفلاين.');
         return;
@@ -106,9 +109,7 @@
 
       if (swRegistration) {
         let updateDetected = false;
-        const onUpdateFound = function () {
-          updateDetected = true;
-        };
+        const onUpdateFound = function () { updateDetected = true; };
         swRegistration.addEventListener('updatefound', onUpdateFound, { once: true });
 
         swRegistration.update()
@@ -206,7 +207,7 @@
     el.style.height = Math.max(82, el.scrollHeight) + 'px';
   }
 
-  /* ==================== تحميل وتخزين الإعدادات (IndexedDB + الخادم) ==================== */
+  /* ==================== تحميل وتخزين الإعدادات ==================== */
   function loadInitialSettings() {
     if (window.LocalDB && typeof window.LocalDB.getSettingsCache === 'function') {
       window.LocalDB.getSettingsCache()
@@ -356,6 +357,7 @@
     );
 
     renderViolationPickerList('');
+    renderViolationItemsUI();
 
     const minP = settings.minPhotos || 1;
     const maxP = settings.maxPhotos || 5;
@@ -407,31 +409,142 @@
     }
   }
 
+  /* ==================== إدارة بنود المخالفات المتعددة (من 1 إلى 4) ==================== */
+  function bindViolationItemsManager() {
+    const addBtn = document.getElementById('btnAddViolationItem');
+    if (addBtn) {
+      addBtn.addEventListener('click', function () {
+        if (window.APP_STATE.violationItems.length >= 4) {
+          showGlobalAlert('warning', 'الحد الأقصى هو 4 مخالفات في المحضر الواحد.');
+          return;
+        }
+        window.APP_STATE.violationItems.push({
+          id: '',
+          description: '',
+          number: '',
+          classification: ''
+        });
+        renderViolationItemsUI();
+      });
+    }
+  }
+
+  function renderViolationItemsUI() {
+    const container = document.getElementById('violationItemsContainer');
+    const addBtn = document.getElementById('btnAddViolationItem');
+    if (!container) return;
+
+    if (addBtn) {
+      addBtn.style.display = window.APP_STATE.violationItems.length >= 4 ? 'none' : 'inline-block';
+    }
+
+    container.innerHTML = '';
+
+    window.APP_STATE.violationItems.forEach(function (item, idx) {
+      const card = document.createElement('div');
+      card.className = 'form-section-card';
+      card.style.margin = '0';
+      card.style.padding = '14px 16px';
+      card.style.background = '#f8fafc';
+      card.style.border = '1px solid #cbd5e1';
+
+      const head = document.createElement('div');
+      head.style.display = 'flex';
+      head.style.alignItems = 'center';
+      head.style.justifyContent = 'space-between';
+      head.style.marginBottom = '10px';
+
+      const title = document.createElement('span');
+      title.style.fontWeight = '800';
+      title.style.fontSize = '0.92rem';
+      title.style.color = 'var(--primary-navy)';
+      title.textContent = 'المخالفة رقم (' + (idx + 1) + ') ' + (idx === 0 ? ' *' : '');
+      head.appendChild(title);
+
+      if (window.APP_STATE.violationItems.length > 1) {
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'photo-remove-btn';
+        delBtn.textContent = 'حذف هذا البند';
+        delBtn.addEventListener('click', function () {
+          window.APP_STATE.violationItems.splice(idx, 1);
+          renderViolationItemsUI();
+        });
+        head.appendChild(delBtn);
+      }
+
+      card.appendChild(head);
+
+      const triggerBtn = document.createElement('button');
+      triggerBtn.type = 'button';
+      triggerBtn.className = 'picker-trigger-btn' + (item.description ? '' : ' is-invalid');
+      triggerBtn.setAttribute('data-item-index', String(idx));
+
+      const spanText = document.createElement('span');
+      spanText.className = 'picker-trigger-text' + (item.description ? '' : ' is-placeholder');
+      spanText.textContent = item.description || '-- اضغط هنا لاختيار وصف المخالفة رقم (' + (idx + 1) + ') أو البحث عنها --';
+
+      const chevron = document.createElement('span');
+      chevron.className = 'picker-trigger-chevron';
+      chevron.textContent = 'اختيار / بحث';
+
+      triggerBtn.appendChild(spanText);
+      triggerBtn.appendChild(chevron);
+
+      triggerBtn.addEventListener('click', function () {
+        activePickerItemIndex = idx;
+        openViolationPicker();
+      });
+
+      card.appendChild(triggerBtn);
+
+      const metaRow = document.createElement('div');
+      metaRow.className = 'form-grid';
+      metaRow.style.marginTop = '10px';
+
+      const numGroup = document.createElement('div');
+      numGroup.className = 'form-group';
+      numGroup.innerHTML =
+        '<label class="form-label">رقم المخالفة <span class="auto-tag">تلقائي</span></label>' +
+        '<input type="text" class="form-control" placeholder="يُملأ تلقائياً" value="' + escapeHtml(item.number) + '" readonly disabled />';
+
+      const clsGroup = document.createElement('div');
+      clsGroup.className = 'form-group';
+      const clsBadgeHtml = item.classification
+        ? '<span class="class-badge class-' + escapeHtml(item.classification.toUpperCase()) + '">' + escapeHtml(item.classification) + '</span>'
+        : '<span class="class-badge">-</span>';
+
+      clsGroup.innerHTML =
+        '<label class="form-label">تصنيف المخالفة <span class="auto-tag">تلقائي</span></label>' +
+        '<div class="classification-wrapper">' +
+        '  <input type="text" class="form-control" placeholder="يُملأ تلقائياً" value="' + escapeHtml(item.classification) + '" readonly disabled />' +
+        clsBadgeHtml +
+        '</div>';
+
+      metaRow.appendChild(numGroup);
+      metaRow.appendChild(clsGroup);
+      card.appendChild(metaRow);
+
+      container.appendChild(card);
+    });
+  }
+
   /* ==================== نافذة الاختيار الذكي لوصف المخالفة ==================== */
   function bindViolationPicker() {
-    const triggerBtn = document.getElementById('violationPickerTrigger');
     const modal = document.getElementById('violationPickerModal');
     const closeBtn = document.getElementById('violationPickerClose');
     const searchInput = document.getElementById('violationPickerSearch');
 
-    if (!triggerBtn || !modal) return;
+    if (!modal) return;
 
-    triggerBtn.addEventListener('click', openViolationPicker);
-
-    if (closeBtn) {
-      closeBtn.addEventListener('click', closeViolationPicker);
-    }
+    if (closeBtn) closeBtn.addEventListener('click', closeViolationPicker);
 
     modal.addEventListener('click', function (e) {
-      if (e.target === modal) {
-        closeViolationPicker();
-      }
+      if (e.target === modal) closeViolationPicker();
     });
 
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && modal.classList.contains('open')) {
-        closeViolationPicker();
-      }
+      if (e.key === 'Escape' && modal.classList.contains('open')) closeViolationPicker();
     });
 
     if (searchInput) {
@@ -443,7 +556,6 @@
 
   function openViolationPicker() {
     const modal = document.getElementById('violationPickerModal');
-    const triggerBtn = document.getElementById('violationPickerTrigger');
     const searchInput = document.getElementById('violationPickerSearch');
     if (!modal) return;
 
@@ -451,7 +563,6 @@
     renderViolationPickerList('');
 
     modal.classList.add('open');
-    if (triggerBtn) triggerBtn.setAttribute('aria-expanded', 'true');
     document.body.style.overflow = 'hidden';
 
     if (searchInput && window.innerWidth >= 768) {
@@ -461,11 +572,8 @@
 
   function closeViolationPicker() {
     const modal = document.getElementById('violationPickerModal');
-    const triggerBtn = document.getElementById('violationPickerTrigger');
     if (!modal) return;
-
     modal.classList.remove('open');
-    if (triggerBtn) triggerBtn.setAttribute('aria-expanded', 'false');
     document.body.style.overflow = '';
   }
 
@@ -474,7 +582,7 @@
     if (!listEl) return;
 
     const allItems = (window.APP_STATE.settings && window.APP_STATE.settings.violationTypes) || [];
-    const selectedId = document.getElementById('violationTypeId').value;
+    const currentItem = window.APP_STATE.violationItems[activePickerItemIndex] || {};
     const normQuery = normalizeArabicForSearch(queryText);
 
     const filtered = allItems.filter(function (item) {
@@ -502,7 +610,7 @@
     filtered.forEach(function (item) {
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = 'picker-option-card' + (item.id === selectedId ? ' selected' : '');
+      card.className = 'picker-option-card' + (item.description === currentItem.description ? ' selected' : '');
 
       const meta = document.createElement('div');
       meta.className = 'picker-option-meta';
@@ -535,22 +643,17 @@
   }
 
   function selectViolationType(item) {
-    const hiddenInput = document.getElementById('violationTypeId');
-    const triggerText = document.getElementById('violationPickerText');
-    const numberInput = document.getElementById('violationNumber');
-    const classInput = document.getElementById('violationClassification');
-
-    if (hiddenInput) hiddenInput.value = item.id || '';
-    if (triggerText) {
-      triggerText.textContent = item.description || '';
-      triggerText.classList.remove('is-placeholder');
+    if (!window.APP_STATE.violationItems[activePickerItemIndex]) {
+      window.APP_STATE.violationItems[activePickerItemIndex] = { id: '', description: '', number: '', classification: '' };
     }
-    if (numberInput) numberInput.value = item.violationNumber || '';
-    if (classInput) classInput.value = item.classification || '';
+    const target = window.APP_STATE.violationItems[activePickerItemIndex];
+    target.id = item.id || '';
+    target.description = item.description || '';
+    target.number = item.violationNumber || '';
+    target.classification = item.classification || '';
 
-    updateClassificationBadge(item.classification || '');
-    clearFieldError('violationTypeId');
     closeViolationPicker();
+    renderViolationItemsUI();
   }
 
   function normalizeArabicForSearch(text) {
@@ -631,21 +734,6 @@
         clearFieldError(fieldId);
       });
     });
-  }
-
-  function updateClassificationBadge(cls) {
-    const badge = document.getElementById('classificationBadge');
-    if (!badge) return;
-    badge.className = 'class-badge';
-    if (!cls) {
-      badge.textContent = '-';
-      return;
-    }
-    badge.textContent = cls;
-    const upper = cls.toUpperCase();
-    if (upper === 'A' || upper === 'B' || upper === 'C') {
-      badge.classList.add('class-' + upper);
-    }
   }
 
   /* ==================== أزرار النموذج، الحفظ المحلي، والإرسال ==================== */
@@ -798,12 +886,13 @@
     details.className = 'queue-card-details';
     const d = rec.formData || {};
     const photosCount = (rec.media && rec.media.photos) ? rec.media.photos.length : 0;
+    const itemsCount = (Array.isArray(d.violationItems) && d.violationItems.length) ? d.violationItems.length : 1;
 
     details.innerHTML =
       '<div><strong>المقاول:</strong> ' + escapeHtml(d.contractorName || '-') + '</div>' +
       '<div><strong>الدائرة / المكتب:</strong> ' + escapeHtml((d.section || '-') + ' - ' + (d.district || '') + ' (' + (d.location || '') + ')') + '</div>' +
       '<div><strong>التاريخ والوقت:</strong> ' + escapeHtml((d.violationDate || '') + ' ' + (d.violationTime || '')) + '</div>' +
-      '<div><strong>المخالفة / الصور:</strong> ' + escapeHtml((d.violationNumber || '-') + ' (' + photosCount + ' صور)') + '</div>';
+      '<div><strong>المخالفات / الصور:</strong> ' + escapeHtml(itemsCount + ' مخالفات') + ' (' + photosCount + ' صور)</div>';
 
     card.appendChild(top);
     card.appendChild(details);
@@ -881,7 +970,6 @@
       { id: 'violationTime', msg: 'يرجى تحديد وقت المخالفة.' },
       { id: 'contractorId', msg: 'يرجى اختيار اسم المقاول.' },
       { id: 'projectWoNumber', msg: 'يرجى إدخال رقم المشروع أو أمر العمل.' },
-      { id: 'violationTypeId', focusId: 'violationPickerTrigger', msg: 'يرجى اختيار وصف المخالفة.' },
       { id: 'injuryStatus', msg: 'يرجى تحديد ما إذا كانت هناك إصابة.' },
       { id: 'permitIssuer', msg: 'يرجى إدخال اسم مصدر التصريح.' },
       { id: 'permitReceiver', msg: 'يرجى إدخال اسم مستلم التصريح.' },
@@ -896,13 +984,26 @@
       if (!val) {
         valid = false;
         showFieldError(rule.id, rule.msg);
-        if (!firstErrorEl) {
-          firstErrorEl = document.getElementById(rule.focusId || rule.id);
-        }
+        if (!firstErrorEl) firstErrorEl = el;
       } else {
         clearFieldError(rule.id);
       }
     });
+
+    // التحقق من بنود المخالفات (يجب وجود مخالفة أولى مكتملة على الأقل)
+    const validItems = window.APP_STATE.violationItems.filter(function (it) {
+      return Boolean(it && it.description && it.number);
+    });
+
+    if (validItems.length === 0) {
+      valid = false;
+      const firstTrigger = document.querySelector('#violationItemsContainer .picker-trigger-btn');
+      if (firstTrigger) {
+        firstTrigger.classList.add('is-invalid');
+        if (!firstErrorEl) firstErrorEl = firstTrigger;
+      }
+      showGlobalAlert('error', 'يجب اختيار وصف مخالفة واحدة على الأقل.');
+    }
 
     const refused = document.getElementById('contractorRefusedSign').checked;
     const reasonEl = document.getElementById('refusalReason');
@@ -920,12 +1021,29 @@
   function collectFormPayload() {
     const settings = window.APP_STATE.settings || {};
     const contractorId = document.getElementById('contractorId').value;
-    const violationTypeId = document.getElementById('violationTypeId').value;
     const consultantId = document.getElementById('consultantId').value;
 
     const contractorObj = (settings.contractors || []).find(function (c) { return c.id === contractorId; }) || {};
-    const violationObj = (settings.violationTypes || []).find(function (v) { return v.id === violationTypeId; }) || {};
     const consultantObj = (settings.engineers || []).find(function (e) { return e.id === consultantId; }) || {};
+
+    const cleanItems = window.APP_STATE.violationItems.filter(function (it) {
+      return Boolean(it && it.description);
+    }).map(function (it) {
+      return {
+        id: it.id || '',
+        description: it.description || '',
+        number: it.number || '',
+        classification: it.classification || ''
+      };
+    });
+
+    const summaryDesc = cleanItems.length === 1
+      ? cleanItems[0].description
+      : cleanItems.map(function (it, idx) { return (idx + 1) + ') ' + it.description; }).join('\n');
+    const summaryNumber = cleanItems.map(function (it) { return it.number; }).join(' | ');
+    const summaryClass = cleanItems.find(function (it) { return it.classification === 'A'; })
+      ? 'A'
+      : (cleanItems.find(function (it) { return it.classification === 'B'; }) ? 'B' : (cleanItems[0] ? cleanItems[0].classification : ''));
 
     return {
       department: document.getElementById('department').value,
@@ -938,9 +1056,10 @@
       contractNumber: contractorObj.contractNumber || '',
       safetyRepName: contractorObj.safetyRepName || '',
       projectWoNumber: document.getElementById('projectWoNumber').value.trim(),
-      violationDescription: violationObj.description || '',
-      violationNumber: violationObj.violationNumber || '',
-      violationClassification: violationObj.classification || '',
+      violationItems: cleanItems,
+      violationDescription: summaryDesc,
+      violationNumber: summaryNumber,
+      violationClassification: summaryClass,
       injuryStatus: document.getElementById('injuryStatus').value,
       permitIssuer: document.getElementById('permitIssuer').value.trim(),
       permitReceiver: document.getElementById('permitReceiver').value.trim(),
@@ -962,19 +1081,16 @@
       (window.APP_STATE.settings && window.APP_STATE.settings.fixedDepartment) ||
       window.APP_CONFIG.DEFAULTS.FIXED_DEPARTMENT;
 
-    document.getElementById('violationTypeId').value = '';
-    const pickerText = document.getElementById('violationPickerText');
-    if (pickerText) {
-      pickerText.textContent = '-- اضغط هنا لاختيار وصف المخالفة أو البحث عنه --';
-      pickerText.classList.add('is-placeholder');
-    }
-
-    ['contractNumber', 'safetyRepName', 'violationNumber', 'violationClassification', 'consultantEmpNo'].forEach(function (id) {
+    ['contractNumber', 'safetyRepName', 'consultantEmpNo'].forEach(function (id) {
       const el = document.getElementById(id);
       if (el) el.value = '';
     });
 
-    updateClassificationBadge('');
+    window.APP_STATE.violationItems = [
+      { id: '', description: '', number: '', classification: '' }
+    ];
+    renderViolationItemsUI();
+
     document.getElementById('refusalRequiredStar').style.display = 'none';
     document.getElementById('refusalReason').removeAttribute('required');
 
@@ -1013,8 +1129,7 @@
   }
 
   function showFieldError(fieldId, msg) {
-    const targetId = fieldId === 'violationTypeId' ? 'violationPickerTrigger' : fieldId;
-    const input = document.getElementById(targetId);
+    const input = document.getElementById(fieldId);
     const errEl = document.getElementById('err-' + fieldId);
     if (input) input.classList.add('is-invalid');
     if (errEl) {
@@ -1024,8 +1139,7 @@
   }
 
   function clearFieldError(fieldId) {
-    const targetId = fieldId === 'violationTypeId' ? 'violationPickerTrigger' : fieldId;
-    const input = document.getElementById(targetId);
+    const input = document.getElementById(fieldId);
     const errEl = document.getElementById('err-' + fieldId);
     if (input) input.classList.remove('is-invalid');
     if (errEl) {
